@@ -8,6 +8,8 @@ for extracurricular activities at Mergington High School.
 from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import RedirectResponse
+from pydantic import BaseModel
+from typing import List, Optional
 import os
 from pathlib import Path
 
@@ -20,6 +22,22 @@ app.mount("/static", StaticFiles(directory=os.path.join(Path(__file__).parent,
           "static")), name="static")
 
 # In-memory activity database
+class ActivityBase(BaseModel):
+    description: str
+    schedule: str
+    max_participants: int
+
+
+class ActivityCreate(ActivityBase):
+    participants: Optional[List[str]] = []
+
+
+class ActivityUpdate(BaseModel):
+    description: Optional[str] = None
+    schedule: Optional[str] = None
+    max_participants: Optional[int] = None
+
+
 activities = {
     "Chess Club": {
         "description": "Learn strategies and compete in chess tournaments",
@@ -86,6 +104,65 @@ def root():
 @app.get("/activities")
 def get_activities():
     return activities
+
+
+@app.post("/activities")
+def create_activity(activity: ActivityCreate, name: str):
+    """Create a new activity event."""
+    if name in activities:
+        raise HTTPException(status_code=400, detail="Activity already exists")
+
+    if activity.max_participants < 1:
+        raise HTTPException(status_code=400, detail="Maximum participants must be at least 1")
+
+    if len(activity.participants) > activity.max_participants:
+        raise HTTPException(
+            status_code=400,
+            detail="Initial participant list exceeds maximum participants"
+        )
+
+    activities[name] = {
+        "description": activity.description,
+        "schedule": activity.schedule,
+        "max_participants": activity.max_participants,
+        "participants": activity.participants or []
+    }
+
+    return {"message": f"Created activity {name}", "activity": activities[name]}
+
+
+@app.put("/activities/{activity_name}")
+def update_activity(activity_name: str, update: ActivityUpdate):
+    """Update an existing activity event."""
+    if activity_name not in activities:
+        raise HTTPException(status_code=404, detail="Activity not found")
+
+    activity = activities[activity_name]
+
+    if update.max_participants is not None and update.max_participants < len(activity["participants"]):
+        raise HTTPException(
+            status_code=400,
+            detail="Maximum participants cannot be less than current registered participants"
+        )
+
+    if update.description is not None:
+        activity["description"] = update.description
+    if update.schedule is not None:
+        activity["schedule"] = update.schedule
+    if update.max_participants is not None:
+        activity["max_participants"] = update.max_participants
+
+    return {"message": f"Updated activity {activity_name}", "activity": activity}
+
+
+@app.delete("/activities/{activity_name}")
+def delete_activity(activity_name: str):
+    """Delete an activity event."""
+    if activity_name not in activities:
+        raise HTTPException(status_code=404, detail="Activity not found")
+
+    del activities[activity_name]
+    return {"message": f"Deleted activity {activity_name}"}
 
 
 @app.post("/activities/{activity_name}/signup")

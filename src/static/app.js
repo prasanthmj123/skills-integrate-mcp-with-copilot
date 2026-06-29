@@ -2,6 +2,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const activitiesList = document.getElementById("activities-list");
   const activitySelect = document.getElementById("activity");
   const signupForm = document.getElementById("signup-form");
+  const createActivityForm = document.getElementById("create-activity-form");
   const messageDiv = document.getElementById("message");
 
   // Function to fetch activities from API
@@ -10,8 +11,9 @@ document.addEventListener("DOMContentLoaded", () => {
       const response = await fetch("/activities");
       const activities = await response.json();
 
-      // Clear loading message
+      // Clear loading message and activity select options
       activitiesList.innerHTML = "";
+      activitySelect.innerHTML = '<option value="">-- Select an activity --</option>';
 
       // Populate activities list
       Object.entries(activities).forEach(([name, details]) => {
@@ -45,6 +47,7 @@ document.addEventListener("DOMContentLoaded", () => {
           <div class="participants-container">
             ${participantsHTML}
           </div>
+          <button class="delete-activity-btn" data-activity="${name}">Delete Activity</button>
         `;
 
         activitiesList.appendChild(activityCard);
@@ -59,6 +62,9 @@ document.addEventListener("DOMContentLoaded", () => {
       // Add event listeners to delete buttons
       document.querySelectorAll(".delete-btn").forEach((button) => {
         button.addEventListener("click", handleUnregister);
+      });
+      document.querySelectorAll(".delete-activity-btn").forEach((button) => {
+        button.addEventListener("click", handleDeleteActivity);
       });
     } catch (error) {
       activitiesList.innerHTML =
@@ -110,6 +116,41 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
+  async function handleDeleteActivity(event) {
+    const button = event.target;
+    const activity = button.getAttribute("data-activity");
+
+    try {
+      const response = await fetch(
+        `/activities/${encodeURIComponent(activity)}`,
+        {
+          method: "DELETE",
+        }
+      );
+
+      const result = await response.json();
+
+      if (response.ok) {
+        messageDiv.textContent = result.message;
+        messageDiv.className = "success";
+        fetchActivities();
+      } else {
+        messageDiv.textContent = result.detail || "An error occurred";
+        messageDiv.className = "error";
+      }
+
+      messageDiv.classList.remove("hidden");
+      setTimeout(() => {
+        messageDiv.classList.add("hidden");
+      }, 5000);
+    } catch (error) {
+      messageDiv.textContent = "Failed to delete activity. Please try again.";
+      messageDiv.className = "error";
+      messageDiv.classList.remove("hidden");
+      console.error("Error deleting activity:", error);
+    }
+  }
+
   // Handle form submission
   signupForm.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -152,6 +193,51 @@ document.addEventListener("DOMContentLoaded", () => {
       messageDiv.className = "error";
       messageDiv.classList.remove("hidden");
       console.error("Error signing up:", error);
+    }
+  });
+
+  createActivityForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    const name = document.getElementById("activity-name").value.trim();
+    const description = document.getElementById("activity-description").value.trim();
+    const schedule = document.getElementById("activity-schedule").value.trim();
+    const maxParticipants = Number(document.getElementById("activity-capacity").value);
+
+    try {
+      const response = await fetch("/activities?name=" + encodeURIComponent(name), {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          description,
+          schedule,
+          max_participants: maxParticipants,
+        }),
+      });
+
+      const result = await response.json();
+
+      if (response.ok) {
+        messageDiv.textContent = result.message;
+        messageDiv.className = "success";
+        createActivityForm.reset();
+        fetchActivities();
+      } else {
+        messageDiv.textContent = result.detail || "An error occurred";
+        messageDiv.className = "error";
+      }
+
+      messageDiv.classList.remove("hidden");
+      setTimeout(() => {
+        messageDiv.classList.add("hidden");
+      }, 5000);
+    } catch (error) {
+      messageDiv.textContent = "Failed to create activity. Please try again.";
+      messageDiv.className = "error";
+      messageDiv.classList.remove("hidden");
+      console.error("Error creating activity:", error);
     }
   });
 
